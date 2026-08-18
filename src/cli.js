@@ -115,6 +115,9 @@ export async function runCli(args) {
   console.log("\n  LanternDL is glowing ✦\n");
   for (const address of lanAddresses(options.host, app.port, token)) console.log(`  ${address}`);
   console.log(`\n  Downloads: ${options.output}`);
+  if (!options.auth && (options.host === "0.0.0.0" || options.host === "::")) {
+    console.warn("  Warning: token protection is disabled for every device on this network.");
+  }
   console.log("  Press Ctrl+C to stop.\n");
 
   const shutdown = async () => {

@@ -1,23 +1,99 @@
 # LanternDL
 
-LanternDL turns `yt-dlp` into a small, private-by-link download console available to devices on your local network.
+**Catch the link. Keep the signal.**
 
-> LanternDL is under active construction. Use it only for media you have permission to download and in accordance with the source platform's terms.
+LanternDL turns [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) into a responsive download console that works across your local network. Start one CLI process, open its tokenized URL on your phone or another computer, and queue YouTube videos or playlists back to the host machine.
+
+## Features
+
+- YouTube video, Short, and playlist inspection
+- Resolutions detected before download
+- Best-quality, capped-quality, and MP3 audio modes
+- One-at-a-time FIFO queue with progress, speed, ETA, logs, and cancellation
+- Responsive UI with no frontend build step
+- Random access token enabled by default
+- Argument-safe `yt-dlp` execution without shell interpolation
+- Zero runtime npm dependencies
 
 ## Requirements
 
-- Node.js 20+
-- [`yt-dlp`](https://github.com/yt-dlp/yt-dlp)
-- `ffmpeg` (strongly recommended)
+- Node.js 20 or newer
+- [`yt-dlp`](https://github.com/yt-dlp/yt-dlp#installation)
+- [`ffmpeg`](https://ffmpeg.org/download.html) for merging video/audio formats and MP3 conversion
 
-## Run
+On macOS with Homebrew:
 
 ```sh
+brew install node yt-dlp ffmpeg
+```
+
+## Install and run
+
+Clone the repository and start it directly:
+
+```sh
+git clone https://github.com/rushikeshg25/lanterndl.git
+cd lanterndl
 npm start
 ```
 
-The CLI prints a tokenized LAN address you can open on another device. Downloads are saved to `./downloads` by default.
+Or link the CLI globally during development:
+
+```sh
+npm link
+lanterndl
+```
+
+LanternDL prints addresses similar to:
 
 ```text
-lanterndl --port 4545 --output ./downloads
+LanternDL is glowing ✦
+
+http://localhost:4545/?token=...
+http://192.168.1.42:4545/?token=...
 ```
+
+Open the `192.168...` address on a device connected to the same network. Downloads are written to `./downloads` on the machine running LanternDL.
+
+## CLI options
+
+```text
+lanterndl [options]
+
+-p, --port <number>      Port to listen on (default: 4545)
+-o, --output <path>      Download directory (default: ./downloads)
+    --host <address>     Bind address (default: 0.0.0.0)
+    --no-auth            Disable access-token protection
+-h, --help               Show help
+-v, --version            Show the version
+```
+
+For example:
+
+```sh
+lanterndl --port 8080 --output /Volumes/Media/Incoming
+```
+
+## Security model
+
+LanternDL listens on all local interfaces so other devices can reach it. By default, every control API requires the random token printed in the startup URL. Treat that URL like a password for the lifetime of the process.
+
+The traffic itself is plain HTTP and is intended only for a trusted local network. Do not expose the port to the public internet. `--no-auth` is convenient for isolated networks but lets any reachable device create and cancel downloads.
+
+## Development
+
+There are no runtime packages to install. Run the test suite with:
+
+```sh
+npm test
+```
+
+The backend uses Node's standard HTTP server and spawns `yt-dlp` directly. Jobs live in memory, so restarting LanternDL clears the displayed history but does not remove downloaded files.
+
+## Responsible use
+
+Only download media you own or have permission to save. You are responsible for following copyright law and the source platform's terms.
+
+## License
+
+[MIT](LICENSE)

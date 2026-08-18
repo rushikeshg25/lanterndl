@@ -3,21 +3,102 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#10130f" />
-    <title>LanternDL</title>
-    <style>
-      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10130f; color: #f5f0dd; }
-      body { max-width: 52rem; margin: 0 auto; padding: 3rem 1.25rem; }
-      h1 { font-size: clamp(2.5rem, 9vw, 5rem); margin-bottom: .5rem; }
-      p { color: #b9bcae; font-size: 1.1rem; }
-      .glow { color: #d7ff72; text-shadow: 0 0 2rem #a6e22e66; }
-    </style>
+    <meta name="theme-color" content="#11140f" />
+    <meta name="description" content="A private-by-link LAN web console for yt-dlp." />
+    <title>LanternDL — Local download signal</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" type="module"></script>
   </head>
   <body>
-    <main>
-      <div class="glow">✦ LOCAL SIGNAL ONLINE</div>
-      <h1>Lantern<span class="glow">DL</span></h1>
-      <p>Your private-by-link yt-dlp console is running. The download controls are being wired up.</p>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <header class="shell site-header">
+      <a class="brand" href="/" aria-label="LanternDL home">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>Lantern<span>DL</span></span>
+      </a>
+      <div class="signal"><i></i><span>LAN signal live</span></div>
+    </header>
+
+    <main class="shell">
+      <section class="hero">
+        <div class="eyebrow"><span>LOCAL FREQUENCY</span> / YT-DLP CONSOLE</div>
+        <h1>Catch the link.<br /><em>Keep the signal.</em></h1>
+        <p>Send a YouTube video or playlist to this machine from anywhere on your local network.</p>
+      </section>
+
+      <section class="console" aria-labelledby="console-title">
+        <div class="console-topline">
+          <h2 id="console-title">Tune a download</h2>
+          <span>01 / INPUT</span>
+        </div>
+
+        <form id="inspect-form">
+          <label for="url">YouTube link</label>
+          <div class="url-row">
+            <input
+              id="url"
+              name="url"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              placeholder="https://youtube.com/watch?v=…"
+              required
+            />
+            <button class="button button-secondary" id="inspect-button" type="submit">
+              <span>Scan link</span><b aria-hidden="true">↗</b>
+            </button>
+          </div>
+          <p class="field-note">Videos, Shorts, and playlists are supported.</p>
+        </form>
+
+        <div id="preview" class="preview" hidden>
+          <div class="thumbnail-wrap">
+            <img id="thumbnail" alt="" />
+            <span id="media-type">VIDEO</span>
+          </div>
+          <div class="preview-copy">
+            <div class="eyebrow">SIGNAL FOUND</div>
+            <h3 id="media-title"></h3>
+            <p id="media-meta"></p>
+            <div class="download-options">
+              <div>
+                <label for="quality">Quality</label>
+                <select id="quality" name="quality"></select>
+              </div>
+              <button id="download-button" class="button button-primary" type="button">
+                <span>Queue download</span><b aria-hidden="true">↓</b>
+              </button>
+            </div>
+            <p class="field-note">A quality cap falls back gracefully if an item in a playlist differs.</p>
+          </div>
+        </div>
+
+        <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <section class="queue-section" aria-labelledby="queue-title">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">02 / OUTPUT</div>
+            <h2 id="queue-title">Transmission queue</h2>
+          </div>
+          <button id="refresh-button" class="text-button" type="button">Refresh ↻</button>
+        </div>
+
+        <div id="empty-queue" class="empty-queue">
+          <span aria-hidden="true">⌁</span>
+          <h3>The airwaves are quiet</h3>
+          <p>Scanned downloads and their progress will appear here.</p>
+        </div>
+        <div id="jobs" class="jobs"></div>
+      </section>
     </main>
+
+    <footer class="shell">
+      <p>LanternDL runs on your machine. Only download media you have permission to save.</p>
+      <span>POWERED BY YT-DLP</span>
+    </footer>
   </body>
 </html>

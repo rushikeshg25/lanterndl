@@ -30,7 +30,11 @@ export function createLanternServer({ host, port, token, output, queue: supplied
         }
         if (request.method === "POST" && url.pathname === "/api/inspect") {
           const body = await readJson(request);
-          return sendJson(response, 200, await inspect(body.url));
+          try {
+            return sendJson(response, 200, await inspect(body.url));
+          } catch (error) {
+            return sendJson(response, 400, { error: error.message });
+          }
         }
         if (request.method === "GET" && url.pathname === "/api/jobs") {
           return sendJson(response, 200, { jobs: queue.list() });
