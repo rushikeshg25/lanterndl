@@ -3,9 +3,24 @@
   "version": "0.1.0",
   "description": "A private-by-link LAN web console for yt-dlp.",
   "type": "module",
+  "homepage": "https://github.com/rushikeshg25/lanterndl#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rushikeshg25/lanterndl.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rushikeshg25/lanterndl/issues"
+  },
   "bin": {
     "lanterndl": "./bin/lanterndl.js"
   },
+  "files": [
+    "bin/",
+    "public/",
+    "src/",
+    "LICENSE",
+    "README.md"
+  ],
   "scripts": {
     "start": "node ./bin/lanterndl.js",
     "test": "node --test"
