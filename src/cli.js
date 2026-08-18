@@ -1,0 +1,127 @@
+import { access, mkdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+
+import { createLanternServer } from "./server.js";
+
+const HELP = `
+LanternDL — a yt-dlp console for your local network
+
+Usage:
+  lanterndl [options]
+
+Options:
+  -p, --port <number>      Port to listen on (default: 4545)
+  -o, --output <path>      Download directory (default: ./downloads)
+      --host <address>     Bind address (default: 0.0.0.0)
+      --no-auth            Disable access-token protection
+  -h, --help               Show this help
+  -v, --version            Show the installed version
+`;
+
+export function parseArgs(args) {
+  const options = {
+    host: "0.0.0.0",
+    port: 4545,
+    output: resolve("downloads"),
+    auth: true,
+  };
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "-h" || argument === "--help") options.help = true;
+    else if (argument === "-v" || argument === "--version") options.version = true;
+    else if (argument === "--no-auth") options.auth = false;
+    else if (argument === "-p" || argument === "--port") options.port = Number(requireValue(args, ++index, argument));
+    else if (argument === "-o" || argument === "--output") options.output = resolve(requireValue(args, ++index, argument));
+    else if (argument === "--host") options.host = requireValue(args, ++index, argument);
+    else throw new Error(`Unknown option: ${argument}`);
+  }
+
+  if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
+    throw new Error("Port must be an integer between 1 and 65535");
+  }
+
+  return options;
+}
+
+function requireValue(args, index, option) {
+  const value = args[index];
+  if (!value || value.startsWith("-")) throw new Error(`${option} requires a value`);
+  return value;
+}
+
+export async function commandExists(command, versionArgs = ["--version"]) {
+  return new Promise((resolveCommand) => {
+    const child = spawn(command, versionArgs, { stdio: "ignore" });
+    child.once("error", () => resolveCommand(false));
+    child.once("exit", (code) => resolveCommand(code === 0));
+  });
+}
+
+export function lanAddresses(host, port, token) {
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  const addresses = new Set();
+  const displayedHost = host === "0.0.0.0" || host === "::" ? "localhost" : host;
+  addresses.add(`http://${formatHost(displayedHost)}:${port}/${query}`);
+
+  if (host === "0.0.0.0" || host === "::") {
+    for (const interfaces of Object.values(networkInterfaces())) {
+      for (const address of interfaces ?? []) {
+        if (!address.internal && address.family === "IPv4") {
+          addresses.add(`http://${address.address}:${port}/${query}`);
+        }
+      }
+    }
+  }
+
+  return [...addresses];
+}
+
+function formatHost(host) {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+export async function runCli(args) {
+  const options = parseArgs(args);
+  if (options.help) {
+    console.log(HELP.trim());
+    return;
+  }
+  if (options.version) {
+    const packageUrl = new URL("../package.json", import.meta.url);
+    const packageJson = JSON.parse(await (await import("node:fs/promises")).readFile(packageUrl, "utf8"));
+    console.log(packageJson.version);
+    return;
+  }
+
+  if (!(await commandExists("yt-dlp"))) {
+    throw new Error("yt-dlp was not found in PATH. Install it from https://github.com/yt-dlp/yt-dlp");
+  }
+  if (!(await commandExists("ffmpeg", ["-version"]))) {
+    console.warn("Warning: ffmpeg was not found. Some quality merges and audio conversions may fail.");
+  }
+
+  await mkdir(options.output, { recursive: true });
+  await access(options.output, constants.W_OK);
+
+  const token = options.auth ? randomBytes(18).toString("base64url") : null;
+  const app = createLanternServer({ ...options, token });
+  await app.listen();
+
+  console.log("\n  LanternDL is glowing ✦\n");
+  for (const address of lanAddresses(options.host, app.port, token)) console.log(`  ${address}`);
+  console.log(`\n  Downloads: ${options.output}`);
+  console.log("  Press Ctrl+C to stop.\n");
+
+  const shutdown = async () => {
+    console.log("\nShutting down LanternDL…");
+    await app.close();
+    process.exit(0);
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}

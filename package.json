@@ -1,0 +1,23 @@
+{
+  "name": "lanterndl",
+  "version": "0.1.0",
+  "description": "A private-by-link LAN web console for yt-dlp.",
+  "type": "module",
+  "bin": {
+    "lanterndl": "./bin/lanterndl.js"
+  },
+  "scripts": {
+    "start": "node ./bin/lanterndl.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "yt-dlp",
+    "youtube",
+    "lan",
+    "cli"
+  ],
+  "license": "MIT"
+}
