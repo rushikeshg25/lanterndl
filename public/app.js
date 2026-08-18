@@ -194,6 +194,23 @@ function createJobCard(job) {
     article.querySelector(".job-action").textContent = job.destination;
   }
 
+  if (job.status === "completed" && job.files?.length) {
+    const transfers = document.createElement("div");
+    transfers.className = "file-transfers";
+    const heading = document.createElement("span");
+    heading.textContent = job.files.length === 1 ? "Ready for this device" : `${job.files.length} files ready for this device`;
+    transfers.append(heading);
+    for (const file of job.files) {
+      const link = document.createElement("a");
+      const query = token ? `?token=${encodeURIComponent(token)}` : "";
+      link.href = `/api/jobs/${job.id}/files/${file.id}${query}`;
+      link.download = file.name;
+      link.textContent = job.files.length === 1 ? "Transfer to this device ↓" : `${file.name} ↓`;
+      transfers.append(link);
+    }
+    article.append(transfers);
+  }
+
   if (job.error) {
     const error = document.createElement("p");
     error.className = "job-error";

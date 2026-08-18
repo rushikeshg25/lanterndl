@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { createLanternServer } from "../src/server.js";
 
-function fakeQueue() {
+function fakeQueue(file = null) {
   const jobs = [];
   return {
     list: () => jobs,
@@ -13,6 +16,7 @@ function fakeQueue() {
       return job;
     },
     cancel: (id) => jobs.find((job) => job.id === id) ?? null,
+    file: async () => file,
     close: async () => {},
   };
 }
@@ -48,4 +52,28 @@ test("protects APIs and supports inspecting and creating jobs", async (context) 
   });
   assert.equal(created.status, 201);
   assert.equal((await created.json()).job.status, "queued");
+});
+
+test("streams authenticated file ranges to a client device", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "lanterndl-server-"));
+  const path = join(directory, "signal.mp4");
+  await writeFile(path, "abcdefghij");
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const server = createLanternServer({
+    host: "127.0.0.1",
+    port: 0,
+    token: "secret",
+    output: directory,
+    queue: fakeQueue({ path, name: "signal.mp4", size: 10 }),
+  });
+  await server.listen();
+  context.after(() => server.close());
+  const response = await fetch(`http://127.0.0.1:${server.port}/api/jobs/12345678-abcd/files/abcdef12-3456`, {
+    headers: { "x-lantern-token": "secret", range: "bytes=2-5" },
+  });
+
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get("content-range"), "bytes 2-5/10");
+  assert.match(response.headers.get("content-disposition"), /signal\.mp4/);
+  assert.equal(await response.text(), "cdef");
 });

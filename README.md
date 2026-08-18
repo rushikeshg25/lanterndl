@@ -10,6 +10,7 @@ LanternDL turns [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) into a responsive d
 - Resolutions detected before download
 - Best-quality, capped-quality, and MP3 audio modes
 - One-at-a-time FIFO queue with progress, speed, ETA, logs, and cancellation
+- Token-protected transfer of completed files back to the current client device
 - Responsive UI with no frontend build step
 - Random access token enabled by default
 - Argument-safe `yt-dlp` execution without shell interpolation
@@ -89,6 +90,8 @@ npm test
 ```
 
 The backend uses Node's standard HTTP server and spawns `yt-dlp` directly. Jobs live in memory, so restarting LanternDL clears the displayed history but does not remove downloaded files.
+
+Completed jobs include a **Transfer to this device** control. Transfers stream directly from the host and support HTTP byte ranges, so large downloads do not need to be buffered in server memory. Playlist files are offered individually.
 
 ## Responsible use
 

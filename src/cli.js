@@ -54,12 +54,22 @@ function requireValue(args, index, option) {
   return value;
 }
 
-export async function commandExists(command, versionArgs = ["--version"]) {
+export async function commandInfo(command, versionArgs = ["--version"]) {
   return new Promise((resolveCommand) => {
-    const child = spawn(command, versionArgs, { stdio: "ignore" });
-    child.once("error", () => resolveCommand(false));
-    child.once("exit", (code) => resolveCommand(code === 0));
+    const child = spawn(command, versionArgs, { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { output += chunk; });
+    child.once("error", () => resolveCommand({ available: false, version: null }));
+    child.once("exit", (code) => resolveCommand({
+      available: code === 0,
+      version: code === 0 ? output.trim().split(/\r?\n/)[0] || null : null,
+    }));
   });
+}
+
+export async function commandExists(command, versionArgs = ["--version"]) {
+  return (await commandInfo(command, versionArgs)).available;
 }
 
 export function lanAddresses(host, port, token) {
@@ -98,12 +108,11 @@ export async function runCli(args) {
     return;
   }
 
-  if (!(await commandExists("yt-dlp"))) {
-    throw new Error("yt-dlp was not found in PATH. Install it from https://github.com/yt-dlp/yt-dlp");
+  const ytDlp = await commandInfo("yt-dlp");
+  if (!ytDlp.available) {
+    throw new Error("yt-dlp was not found in PATH. Install it with `brew install yt-dlp`, `pipx install yt-dlp`, or see https://github.com/yt-dlp/yt-dlp#installation");
   }
-  if (!(await commandExists("ffmpeg", ["-version"]))) {
-    console.warn("Warning: ffmpeg was not found. Some quality merges and audio conversions may fail.");
-  }
+  const ffmpeg = await commandInfo("ffmpeg", ["-version"]);
 
   await mkdir(options.output, { recursive: true });
   await access(options.output, constants.W_OK);
@@ -113,6 +122,10 @@ export async function runCli(args) {
   await app.listen();
 
   console.log("\n  LanternDL is glowing ✦\n");
+  console.log(`  ✓ yt-dlp ${ytDlp.version ?? "installed"}`);
+  if (ffmpeg.available) console.log(`  ✓ ${ffmpeg.version ?? "ffmpeg installed"}`);
+  else console.warn("  ⚠ ffmpeg was not found. Install it for quality merging and MP3 conversion.");
+  console.log("");
   for (const address of lanAddresses(options.host, app.port, token)) console.log(`  ${address}`);
   console.log(`\n  Downloads: ${options.output}`);
   if (!options.auth && (options.host === "0.0.0.0" || options.host === "::")) {

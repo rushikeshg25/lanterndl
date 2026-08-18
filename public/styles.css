@@ -211,6 +211,10 @@ input::placeholder { color: #555a50; }
 .job-bottom { min-height: 22px; display: flex; justify-content: space-between; gap: 16px; color: var(--dim); font: .66rem var(--mono); }
 .cancel-button { padding: 0; border: 0; background: none; color: var(--danger); font: inherit; text-transform: uppercase; }
 .job-error { margin: 14px 0 0; color: #ffc1b7; font-size: .75rem; overflow-wrap: anywhere; }
+.file-transfers { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.file-transfers > span { margin-right: auto; color: var(--muted); font: .65rem var(--mono); text-transform: uppercase; }
+.file-transfers a { max-width: 100%; padding: 9px 12px; border: 1px solid #d7ff6244; color: var(--acid); font: .68rem var(--mono); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-transfers a:hover { border-color: var(--acid); background: #d7ff620b; }
 details { margin-top: 14px; color: var(--dim); font: .68rem var(--mono); }
 details pre { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 

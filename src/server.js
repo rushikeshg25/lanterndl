@@ -13,6 +13,13 @@ const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".mp4": "video/mp4",
+  ".mkv": "video/x-matroska",
+  ".opus": "audio/ogg",
+  ".ogg": "audio/ogg",
+  ".webm": "video/webm",
 };
 
 export function createLanternServer({ host, port, token, output, queue: suppliedQueue, inspect = inspectYoutubeUrl }) {
@@ -42,6 +49,12 @@ export function createLanternServer({ host, port, token, output, queue: supplied
         if (request.method === "POST" && url.pathname === "/api/jobs") {
           const body = await readJson(request);
           return sendJson(response, 201, { job: queue.add(body) });
+        }
+        const fileMatch = (request.method === "GET" || request.method === "HEAD")
+          && url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)\/files\/([a-f0-9-]+)$/i);
+        if (fileMatch) {
+          const file = await queue.file(fileMatch[1], fileMatch[2]);
+          return file ? streamFile(request, response, file) : sendJson(response, 404, { error: "Download file not found" });
         }
         const jobMatch = request.method === "DELETE" && url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)$/i);
         if (jobMatch) {
@@ -75,6 +88,54 @@ export function createLanternServer({ host, port, token, output, queue: supplied
       });
     },
   };
+}
+
+function streamFile(request, response, file) {
+  const range = parseRange(request.headers.range, file.size);
+  if (range === false) {
+    response.writeHead(416, { "Content-Range": `bytes */${file.size}` });
+    response.end();
+    return;
+  }
+
+  const start = range?.start ?? 0;
+  const end = range?.end ?? Math.max(0, file.size - 1);
+  const headers = {
+    "Accept-Ranges": "bytes",
+    "Content-Type": MIME_TYPES[extname(file.name).toLowerCase()] ?? "application/octet-stream",
+    "Content-Length": file.size === 0 ? 0 : end - start + 1,
+    "Content-Disposition": contentDisposition(file.name),
+    "Cache-Control": "private, no-store",
+  };
+  if (range) headers["Content-Range"] = `bytes ${start}-${end}/${file.size}`;
+  response.writeHead(range ? 206 : 200, headers);
+  if (request.method === "HEAD" || file.size === 0) return response.end();
+  createReadStream(file.path, { start, end }).pipe(response);
+}
+
+export function parseRange(header, size) {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match || size === 0) return false;
+  let start;
+  let end;
+  if (!match[1]) {
+    const suffix = Number(match[2]);
+    if (!Number.isInteger(suffix) || suffix <= 0) return false;
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Number(match[2]) : size - 1;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start > end || start >= size) return false;
+    end = Math.min(end, size - 1);
+  }
+  return { start, end };
+}
+
+function contentDisposition(name) {
+  const fallback = name.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 async function readJson(request) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolve } from "node:path";
 
-import { lanAddresses, parseArgs } from "../src/cli.js";
+import { commandInfo, lanAddresses, parseArgs } from "../src/cli.js";
 
 test("parses CLI configuration", () => {
   assert.deepEqual(parseArgs(["--port", "6060", "--host", "127.0.0.1", "--output", "media", "--no-auth"]), {
@@ -20,4 +20,12 @@ test("rejects invalid ports and unknown options", () => {
 
 test("includes a token in displayed addresses", () => {
   assert.deepEqual(lanAddresses("127.0.0.1", 4545, "a token"), ["http://127.0.0.1:4545/?token=a%20token"]);
+});
+
+test("detects installed and missing commands", async () => {
+  const installed = await commandInfo(process.execPath, ["--version"]);
+  const missing = await commandInfo("lanterndl-command-that-does-not-exist");
+  assert.equal(installed.available, true);
+  assert.match(installed.version, /^v\d+/);
+  assert.deepEqual(missing, { available: false, version: null });
 });

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { basename } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 
 import { cleanYtDlpError, downloadArguments, validateQuality, validateYoutubeUrl } from "./youtube.js";
 
@@ -14,7 +15,7 @@ export class JobQueue {
   #closed = false;
 
   constructor({ output, spawnProcess = spawn }) {
-    this.#output = output;
+    this.#output = resolve(output);
     this.#spawnProcess = spawnProcess;
   }
 
@@ -35,6 +36,7 @@ export class JobQueue {
       speed: null,
       eta: null,
       destination: null,
+      files: [],
       error: null,
       logs: [],
       createdAt: new Date().toISOString(),
@@ -57,6 +59,23 @@ export class JobQueue {
       this.#activeProcess?.kill("SIGINT");
     }
     return publicJob(job);
+  }
+
+  async file(jobId, fileId) {
+    const job = this.#jobs.find(({ id }) => id === jobId);
+    const file = job?.files.find(({ id }) => id === fileId);
+    if (!job || job.status !== "completed" || !file) return null;
+
+    try {
+      const [outputPath, filePath] = await Promise.all([realpath(this.#output), realpath(file.path)]);
+      const withinOutput = relative(outputPath, filePath);
+      if (withinOutput.startsWith("..") || isAbsolute(withinOutput)) return null;
+      const info = await stat(filePath);
+      if (!info.isFile()) return null;
+      return { path: filePath, name: file.name, size: info.size };
+    } catch {
+      return null;
+    }
   }
 
   async close() {
@@ -89,7 +108,7 @@ export class JobQueue {
     let stdoutRemainder = "";
     let stderrRemainder = "";
     child.stdout.on("data", (chunk) => {
-      stdoutRemainder = consumeLines(stdoutRemainder + chunk, (line) => consumeOutput(job, line));
+      stdoutRemainder = consumeLines(stdoutRemainder + chunk, (line) => this.#consumeOutput(job, line));
     });
     child.stderr.on("data", (chunk) => {
       stderrRemainder = consumeLines(stderrRemainder + chunk, (line) => addLog(job, line));
@@ -98,7 +117,7 @@ export class JobQueue {
       job.error = error.message;
     });
     child.once("close", (code, signal) => {
-      if (stdoutRemainder.trim()) consumeOutput(job, stdoutRemainder.trim());
+      if (stdoutRemainder.trim()) this.#consumeOutput(job, stdoutRemainder.trim());
       if (stderrRemainder.trim()) addLog(job, stderrRemainder.trim());
       const wasCancelled = job.status === "cancelling";
       if (wasCancelled) finishJob(job, "cancelled");
@@ -113,6 +132,31 @@ export class JobQueue {
       queueMicrotask(() => this.#runNext());
     });
   }
+
+  #consumeOutput(job, line) {
+    if (line.startsWith("download:")) {
+      const [percent, speed, eta] = line.slice("download:".length).split("|").map((value) => value.trim());
+      const parsed = Number.parseFloat(percent.replace("%", ""));
+      if (Number.isFinite(parsed)) job.progress = Math.max(0, Math.min(100, parsed));
+      job.speed = speed && speed !== "NA" ? speed : null;
+      job.eta = eta && eta !== "NA" ? eta : null;
+      return;
+    }
+    if (line.startsWith("destination:")) {
+      const path = resolve(line.slice("destination:".length).trim());
+      const withinOutput = relative(this.#output, path);
+      if (withinOutput.startsWith("..") || isAbsolute(withinOutput)) {
+        addLog(job, "Ignored a destination outside the configured download folder");
+        return;
+      }
+      const name = basename(path);
+      if (!job.files.some((file) => file.path === path)) job.files.push({ id: randomUUID(), path, name });
+      job.destination = name;
+      addLog(job, `Saved ${name}`);
+      return;
+    }
+    addLog(job, line);
+  }
 }
 
 function consumeLines(value, callback) {
@@ -120,23 +164,6 @@ function consumeLines(value, callback) {
   const remainder = lines.pop() ?? "";
   for (const line of lines) if (line.trim()) callback(line.trim());
   return remainder;
-}
-
-function consumeOutput(job, line) {
-  if (line.startsWith("download:")) {
-    const [percent, speed, eta] = line.slice("download:".length).split("|").map((value) => value.trim());
-    const parsed = Number.parseFloat(percent.replace("%", ""));
-    if (Number.isFinite(parsed)) job.progress = Math.max(0, Math.min(100, parsed));
-    job.speed = speed && speed !== "NA" ? speed : null;
-    job.eta = eta && eta !== "NA" ? eta : null;
-    return;
-  }
-  if (line.startsWith("destination:")) {
-    job.destination = basename(line.slice("destination:".length).trim());
-    addLog(job, `Saved ${job.destination}`);
-    return;
-  }
-  addLog(job, line);
 }
 
 function addLog(job, line) {
@@ -152,5 +179,8 @@ function finishJob(job, status) {
 }
 
 function publicJob(job) {
-  return structuredClone(job);
+  return {
+    ...structuredClone(job),
+    files: job.files.map(({ id, name }) => ({ id, name })),
+  };
 }
