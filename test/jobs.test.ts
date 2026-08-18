@@ -7,28 +7,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { JobQueue } from "../src/jobs.js";
+import type { SpawnedProcess } from "../src/types.js";
 
-function fakeProcess({ hold = false, destination = "/tmp/Finished video.mp4" } = {}) {
-  const child = new EventEmitter();
-  child.stdout = new PassThrough();
-  child.stderr = new PassThrough();
-  child.kill = () => {
-    queueMicrotask(() => child.emit("close", null, "SIGINT"));
-    return true;
-  };
+function fakeProcess({ hold = false, destination = "/tmp/Finished video.mp4" }: { hold?: boolean; destination?: string } = {}): SpawnedProcess {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = Object.assign(new EventEmitter(), {
+    stdout,
+    stderr,
+    kill: (): boolean => {
+      queueMicrotask(() => child.emit("close", null, "SIGINT"));
+      return true;
+    },
+  }) as unknown as SpawnedProcess;
   if (!hold) {
     queueMicrotask(() => {
-      child.stdout.write("download:42.5%|1.2MiB/s|00:03\n");
-      child.stdout.write(`destination:${destination}\n`);
-      child.stdout.end();
-      child.stderr.end();
+      stdout.write("download:42.5%|1.2MiB/s|00:03\n");
+      stdout.write(`destination:${destination}\n`);
+      stdout.end();
+      stderr.end();
       child.emit("close", 0, null);
     });
   }
   return child;
 }
 
-async function waitFor(assertion, timeoutMs = 1_000) {
+async function waitFor<T>(assertion: () => T | undefined | null | false, timeoutMs = 1_000): Promise<T> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const value = assertion();
@@ -45,17 +49,18 @@ test("runs a job and exposes a verified output file without leaking its host pat
   context.after(() => rm(output, { recursive: true, force: true }));
   const queue = new JobQueue({ output, spawnProcess: () => fakeProcess({ destination }) });
   const added = queue.add({ url: "https://youtu.be/abc", quality: "720", title: "A video" });
-  const completed = await waitFor(() => queue.list().find(({ id }) => id === added.id && queue.list()[0].status === "completed"));
+  const completed = await waitFor(() => queue.list().find(({ id, status }) => id === added.id && status === "completed"));
 
   assert.equal(completed.progress, 100);
   assert.equal(completed.destination, "Finished video.mp4");
   assert.equal(completed.files.length, 1);
-  assert.equal(completed.files[0].name, "Finished video.mp4");
-  assert.equal("path" in completed.files[0], false);
-  const file = await queue.file(added.id, completed.files[0].id);
+  assert.equal(completed.files[0]!.name, "Finished video.mp4");
+  assert.equal("path" in completed.files[0]!, false);
+  const file = await queue.file(added.id, completed.files[0]!.id);
+  assert.ok(file);
   assert.equal(file.path, await realpath(destination));
   assert.equal(file.size, 10);
-  assert.match(completed.logs.at(-1), /Saved Finished video/);
+  assert.match(completed.logs.at(-1) ?? "", /Saved Finished video/);
   await queue.close();
 });
 
@@ -65,6 +70,6 @@ test("cancels an active job", async () => {
   await waitFor(() => queue.list()[0]?.status === "downloading");
   queue.cancel(added.id);
   await waitFor(() => queue.list()[0]?.status === "cancelled");
-  assert.equal(queue.list()[0].status, "cancelled");
+  assert.equal(queue.list()[0]!.status, "cancelled");
   await queue.close();
 });

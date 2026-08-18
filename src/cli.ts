@@ -1,4 +1,4 @@
-import { access, mkdir } from "node:fs/promises";
+import { access, mkdir, readFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { resolve } from "node:path";
@@ -6,6 +6,17 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 
 import { createLanternServer } from "./server.js";
+
+export interface CliOptions {
+  host: string;
+  port: number;
+  output: string;
+  auth: boolean;
+  help?: boolean;
+  version?: boolean;
+}
+
+export interface CommandInfo { available: boolean; version: string | null }
 
 const HELP = `
 LanternDL — a yt-dlp console for your local network
@@ -22,8 +33,8 @@ Options:
   -v, --version            Show the installed version
 `;
 
-export function parseArgs(args) {
-  const options = {
+export function parseArgs(args: string[]): CliOptions {
+  const options: CliOptions = {
     host: "0.0.0.0",
     port: 4545,
     output: resolve("downloads"),
@@ -48,14 +59,14 @@ export function parseArgs(args) {
   return options;
 }
 
-function requireValue(args, index, option) {
+function requireValue(args: string[], index: number, option: string): string {
   const value = args[index];
   if (!value || value.startsWith("-")) throw new Error(`${option} requires a value`);
   return value;
 }
 
-export async function commandInfo(command, versionArgs = ["--version"]) {
-  return new Promise((resolveCommand) => {
+export async function commandInfo(command: string, versionArgs: string[] = ["--version"]): Promise<CommandInfo> {
+  return new Promise<CommandInfo>((resolveCommand) => {
     const child = spawn(command, versionArgs, { stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     child.stdout.on("data", (chunk) => { output += chunk; });
@@ -68,13 +79,13 @@ export async function commandInfo(command, versionArgs = ["--version"]) {
   });
 }
 
-export async function commandExists(command, versionArgs = ["--version"]) {
+export async function commandExists(command: string, versionArgs: string[] = ["--version"]): Promise<boolean> {
   return (await commandInfo(command, versionArgs)).available;
 }
 
-export function lanAddresses(host, port, token) {
+export function lanAddresses(host: string, port: number, token: string | null): string[] {
   const query = token ? `?token=${encodeURIComponent(token)}` : "";
-  const addresses = new Set();
+  const addresses = new Set<string>();
   const displayedHost = host === "0.0.0.0" || host === "::" ? "localhost" : host;
   addresses.add(`http://${formatHost(displayedHost)}:${port}/${query}`);
 
@@ -91,19 +102,19 @@ export function lanAddresses(host, port, token) {
   return [...addresses];
 }
 
-function formatHost(host) {
+function formatHost(host: string): string {
   return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
 }
 
-export async function runCli(args) {
+export async function runCli(args: string[]): Promise<void> {
   const options = parseArgs(args);
   if (options.help) {
     console.log(HELP.trim());
     return;
   }
   if (options.version) {
-    const packageUrl = new URL("../package.json", import.meta.url);
-    const packageJson = JSON.parse(await (await import("node:fs/promises")).readFile(packageUrl, "utf8"));
+    const packageUrl = new URL("../../package.json", import.meta.url);
+    const packageJson = JSON.parse(await readFile(packageUrl, "utf8")) as { version: string };
     console.log(packageJson.version);
     return;
   }

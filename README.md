@@ -11,7 +11,8 @@ LanternDL turns [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) into a responsive d
 - Best-quality, capped-quality, and MP3 audio modes
 - One-at-a-time FIFO queue with progress, speed, ETA, logs, and cancellation
 - Token-protected transfer of completed files back to the current client device
-- Responsive UI with no frontend build step
+- Responsive UI with no frontend framework or bundler
+- Strict TypeScript across the CLI, server, browser application, and tests
 - Random access token enabled by default
 - Argument-safe `yt-dlp` execution without shell interpolation
 - Zero runtime npm dependencies
@@ -83,7 +84,13 @@ The traffic itself is plain HTTP and is intended only for a trusted local networ
 
 ## Development
 
-There are no runtime packages to install. Run the test suite with:
+There are no runtime packages to install. TypeScript is compiled into `dist/`, while the browser entry point is emitted into `public/`.
+
+```sh
+npm run build
+```
+
+Run the compiled test suite with:
 
 ```sh
 npm test

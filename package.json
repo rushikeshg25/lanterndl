@@ -12,18 +12,21 @@
     "url": "https://github.com/rushikeshg25/lanterndl/issues"
   },
   "bin": {
-    "lanterndl": "./bin/lanterndl.js"
+    "lanterndl": "./dist/bin/lanterndl.js"
   },
   "files": [
-    "bin/",
+    "dist/bin/",
+    "dist/src/",
     "public/",
-    "src/",
     "LICENSE",
     "README.md"
   ],
   "scripts": {
-    "start": "node ./bin/lanterndl.js",
-    "test": "node --test"
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json",
+    "prepare": "npm run build",
+    "prestart": "npm run build",
+    "start": "node ./dist/bin/lanterndl.js",
+    "test": "npm run build && node --test dist/test/*.test.js"
   },
   "engines": {
     "node": ">=20"
@@ -34,5 +37,9 @@
     "lan",
     "cli"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
 }

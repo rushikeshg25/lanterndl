@@ -18,7 +18,7 @@ test("builds capped and audio-only format arguments", () => {
   assert.deepEqual(formatArguments("audio"), [
     "--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0",
   ]);
-  assert.match(formatArguments("720")[1], /height<=720/);
+  assert.match(formatArguments("720")[1]!, /height<=720/);
   assert.throws(() => validateQuality("8k"), /Unsupported/);
 });
 

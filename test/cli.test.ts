@@ -26,6 +26,6 @@ test("detects installed and missing commands", async () => {
   const installed = await commandInfo(process.execPath, ["--version"]);
   const missing = await commandInfo("lanterndl-command-that-does-not-exist");
   assert.equal(installed.available, true);
-  assert.match(installed.version, /^v\d+/);
+  assert.match(installed.version ?? "", /^v\d+/);
   assert.deepEqual(missing, { available: false, version: null });
 });

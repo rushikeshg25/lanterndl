@@ -4,28 +4,31 @@ import { realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 
 import { cleanYtDlpError, downloadArguments, validateQuality, validateYoutubeUrl } from "./youtube.js";
+import type { DownloadJob, JobStatus, NewJobRequest, PublicJob, QueueLike, ResolvedFile, SpawnedProcess, SpawnProcess } from "./types.js";
 
 const MAX_LOG_LINES = 80;
 
-export class JobQueue {
-  #jobs = [];
-  #activeProcess = null;
-  #spawnProcess;
-  #output;
+const defaultSpawn: SpawnProcess = (command, args, options) => spawn(command, args, options) as unknown as SpawnedProcess;
+
+export class JobQueue implements QueueLike {
+  #jobs: DownloadJob[] = [];
+  #activeProcess: SpawnedProcess | null = null;
+  #spawnProcess: SpawnProcess;
+  #output: string;
   #closed = false;
 
-  constructor({ output, spawnProcess = spawn }) {
+  constructor({ output, spawnProcess = defaultSpawn }: { output: string; spawnProcess?: SpawnProcess }) {
     this.#output = resolve(output);
     this.#spawnProcess = spawnProcess;
   }
 
-  list() {
+  list(): PublicJob[] {
     return this.#jobs.map(publicJob);
   }
 
-  add({ url, quality = "best", title = null, isPlaylist = null }) {
+  add({ url, quality = "best", title = null, isPlaylist = null }: NewJobRequest): PublicJob {
     if (this.#closed) throw new Error("Download queue is shutting down");
-    const job = {
+    const job: DownloadJob = {
       id: randomUUID(),
       url: validateYoutubeUrl(url),
       quality: validateQuality(quality),
@@ -48,7 +51,7 @@ export class JobQueue {
     return publicJob(job);
   }
 
-  cancel(id) {
+  cancel(id: string): PublicJob | null {
     const job = this.#jobs.find((candidate) => candidate.id === id);
     if (!job) return null;
     if (job.status === "queued") {
@@ -61,7 +64,7 @@ export class JobQueue {
     return publicJob(job);
   }
 
-  async file(jobId, fileId) {
+  async file(jobId: string, fileId: string): Promise<ResolvedFile | null> {
     const job = this.#jobs.find(({ id }) => id === jobId);
     const file = job?.files.find(({ id }) => id === fileId);
     if (!job || job.status !== "completed" || !file) return null;
@@ -78,22 +81,22 @@ export class JobQueue {
     }
   }
 
-  async close() {
+  async close(): Promise<void> {
     this.#closed = true;
     for (const job of this.#jobs.filter(({ status }) => status === "queued")) finishJob(job, "cancelled");
     if (!this.#activeProcess) return;
-    await new Promise((resolve) => {
-      const process = this.#activeProcess;
+    await new Promise<void>((resolveClose) => {
+      const process = this.#activeProcess as SpawnedProcess;
       const force = setTimeout(() => process.kill("SIGKILL"), 2_000);
       process.once("close", () => {
         clearTimeout(force);
-        resolve();
+        resolveClose();
       });
       process.kill("SIGINT");
     });
   }
 
-  #runNext() {
+  #runNext(): void {
     if (this.#closed || this.#activeProcess) return;
     const job = [...this.#jobs].reverse().find(({ status }) => status === "queued");
     if (!job) return;
@@ -133,9 +136,9 @@ export class JobQueue {
     });
   }
 
-  #consumeOutput(job, line) {
+  #consumeOutput(job: DownloadJob, line: string): void {
     if (line.startsWith("download:")) {
-      const [percent, speed, eta] = line.slice("download:".length).split("|").map((value) => value.trim());
+      const [percent = "", speed, eta] = line.slice("download:".length).split("|").map((value) => value.trim());
       const parsed = Number.parseFloat(percent.replace("%", ""));
       if (Number.isFinite(parsed)) job.progress = Math.max(0, Math.min(100, parsed));
       job.speed = speed && speed !== "NA" ? speed : null;
@@ -159,28 +162,29 @@ export class JobQueue {
   }
 }
 
-function consumeLines(value, callback) {
+function consumeLines(value: string, callback: (line: string) => void): string {
   const lines = value.split(/\r?\n/);
   const remainder = lines.pop() ?? "";
   for (const line of lines) if (line.trim()) callback(line.trim());
   return remainder;
 }
 
-function addLog(job, line) {
+function addLog(job: DownloadJob, line: unknown): void {
   const clean = String(line).trim();
   if (!clean) return;
   job.logs.push(clean.slice(0, 1_000));
   if (job.logs.length > MAX_LOG_LINES) job.logs.splice(0, job.logs.length - MAX_LOG_LINES);
 }
 
-function finishJob(job, status) {
+function finishJob(job: DownloadJob, status: JobStatus): void {
   job.status = status;
   job.finishedAt = new Date().toISOString();
 }
 
-function publicJob(job) {
+function publicJob(job: DownloadJob): PublicJob {
+  const { files: _files, ...copy } = structuredClone(job);
   return {
-    ...structuredClone(job),
+    ...copy,
     files: job.files.map(({ id, name }) => ({ id, name })),
   };
 }

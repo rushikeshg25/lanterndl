@@ -5,13 +5,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createLanternServer } from "../src/server.js";
+import type { NewJobRequest, PublicJob, QueueLike, ResolvedFile } from "../src/types.js";
 
-function fakeQueue(file = null) {
-  const jobs = [];
+function fakeQueue(file: ResolvedFile | null = null): QueueLike {
+  const jobs: PublicJob[] = [];
   return {
     list: () => jobs,
-    add: (input) => {
-      const job = { id: "12345678-abcd", status: "queued", ...input };
+    add: (input: NewJobRequest) => {
+      const job: PublicJob = {
+        id: "12345678-abcd",
+        url: String(input.url),
+        quality: input.quality === "720" ? "720" : "best",
+        title: "Queued YouTube download",
+        isPlaylist: null,
+        status: "queued",
+        progress: 0,
+        speed: null,
+        eta: null,
+        destination: null,
+        files: [],
+        error: null,
+        logs: [],
+        createdAt: new Date().toISOString(),
+        startedAt: null,
+        finishedAt: null,
+      };
       jobs.push(job);
       return job;
     },
@@ -29,7 +47,16 @@ test("protects APIs and supports inspecting and creating jobs", async (context) 
     token: "secret",
     output: "/tmp",
     queue,
-    inspect: async (url) => ({ url, title: "A test video" }),
+    inspect: async (url) => ({
+      url: String(url),
+      title: "A test video",
+      uploader: null,
+      thumbnail: null,
+      isPlaylist: false,
+      itemCount: 1,
+      durations: null,
+      availableHeights: [720],
+    }),
   });
   await server.listen();
   context.after(() => server.close());
@@ -43,7 +70,7 @@ test("protects APIs and supports inspecting and creating jobs", async (context) 
     body: JSON.stringify({ url: "https://youtu.be/abc" }),
   });
   assert.equal(inspected.status, 200);
-  assert.equal((await inspected.json()).title, "A test video");
+  assert.equal(((await inspected.json()) as { title: string }).title, "A test video");
 
   const created = await fetch(`${base}/api/jobs`, {
     method: "POST",
@@ -51,7 +78,7 @@ test("protects APIs and supports inspecting and creating jobs", async (context) 
     body: JSON.stringify({ url: "https://youtu.be/abc", quality: "720" }),
   });
   assert.equal(created.status, 201);
-  assert.equal((await created.json()).job.status, "queued");
+  assert.equal(((await created.json()) as { job: PublicJob }).job.status, "queued");
 });
 
 test("streams authenticated file ranges to a client device", async (context) => {
@@ -74,6 +101,6 @@ test("streams authenticated file ranges to a client device", async (context) => 
 
   assert.equal(response.status, 206);
   assert.equal(response.headers.get("content-range"), "bytes 2-5/10");
-  assert.match(response.headers.get("content-disposition"), /signal\.mp4/);
+  assert.match(response.headers.get("content-disposition") ?? "", /signal\.mp4/);
   assert.equal(await response.text(), "cdef");
 });
