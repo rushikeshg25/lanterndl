@@ -4,6 +4,9 @@ import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { JobQueue } from "./jobs.js";
+import { inspectYoutubeUrl, QUALITY_OPTIONS } from "./youtube.js";
+
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -12,7 +15,8 @@ const MIME_TYPES = {
   ".svg": "image/svg+xml",
 };
 
-export function createLanternServer({ host, port, token, output }) {
+export function createLanternServer({ host, port, token, output, queue: suppliedQueue, inspect = inspectYoutubeUrl }) {
+  const queue = suppliedQueue ?? new JobQueue({ output });
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url, `http://${request.headers.host ?? "localhost"}`);
@@ -21,12 +25,32 @@ export function createLanternServer({ host, port, token, output }) {
       }
       if (url.pathname.startsWith("/api/")) {
         if (!isAuthorized(request, url, token)) return sendJson(response, 401, { error: "Invalid or missing access token" });
+        if (request.method === "GET" && url.pathname === "/api/config") {
+          return sendJson(response, 200, { qualities: QUALITY_OPTIONS });
+        }
+        if (request.method === "POST" && url.pathname === "/api/inspect") {
+          const body = await readJson(request);
+          return sendJson(response, 200, await inspect(body.url));
+        }
+        if (request.method === "GET" && url.pathname === "/api/jobs") {
+          return sendJson(response, 200, { jobs: queue.list() });
+        }
+        if (request.method === "POST" && url.pathname === "/api/jobs") {
+          const body = await readJson(request);
+          return sendJson(response, 201, { job: queue.add(body) });
+        }
+        const jobMatch = request.method === "DELETE" && url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)$/i);
+        if (jobMatch) {
+          const job = queue.cancel(jobMatch[1]);
+          return job ? sendJson(response, 200, { job }) : sendJson(response, 404, { error: "Job not found" });
+        }
         return sendJson(response, 404, { error: "API route not found" });
       }
       return serveStatic(url.pathname, response);
     } catch (error) {
-      console.error(error);
-      return sendJson(response, 500, { error: "Internal server error" });
+      const clientError = error instanceof SyntaxError || /YouTube|URL|quality|request body/i.test(error.message);
+      if (!clientError) console.error(error);
+      return sendJson(response, clientError ? 400 : 500, { error: clientError ? error.message : "Internal server error" });
     }
   });
 
@@ -40,10 +64,25 @@ export function createLanternServer({ host, port, token, output }) {
       server.once("error", reject);
       server.listen(port, host, resolveListen);
     }),
-    close: () => new Promise((resolveClose, reject) => {
-      server.close((error) => error ? reject(error) : resolveClose());
-    }),
+    close: async () => {
+      await queue.close();
+      await new Promise((resolveClose, reject) => {
+        server.close((error) => error ? reject(error) : resolveClose());
+      });
+    },
   };
+}
+
+async function readJson(request) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 16_384) throw new Error("Request body is too large");
+    chunks.push(chunk);
+  }
+  if (!chunks.length) throw new SyntaxError("A JSON request body is required");
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 function isAuthorized(request, url, token) {
